@@ -48,7 +48,8 @@ def test_qa_contact_sheet_audio_fit_text_and_review(project, capsys):
     assert report["metrics"]["media"]["has_audio"]
     assert report["metrics"]["audio"]["tone_hz"] == pytest.approx(440.0)
     assert report["metrics"]["audio"]["tone_energy_fraction"] > 0.8
-    assert report["metrics"]["first_last"]["last"] < 0.9
+    assert report["metrics"]["first_last"]["first"] > 0.95
+    assert report["metrics"]["first_last"]["last"] > 0.95
     assert len(report["metrics"]["text_regions"]) == 1
     assert len(report["metrics"]["drift"]) > 0
     assert all(warning["level"] == "warning" for warning in report["warnings"])
@@ -69,6 +70,13 @@ def test_qa_contact_sheet_audio_fit_text_and_review(project, capsys):
     assert len(re.findall(r'src="([^"]+)"', html)) == 2
     assert project.cli("probe", str(project.root / take.video)) == 0
     assert '"color_space": "bt709"' in capsys.readouterr().out
+
+    Image.new("RGB", (160, 90), "red").save(project.root / "frames" / "end.png")
+    state = project.state()
+    mismatch = qa.run(state, state.take(take.id))
+    assert mismatch["metrics"]["first_last"]["last"] < 0.9
+    assert any(row["check"] == "first_last" and row["message"].startswith("Last frame")
+               for row in mismatch["warnings"])
 
 
 def test_drift_detects_translation():

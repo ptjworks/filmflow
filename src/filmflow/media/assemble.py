@@ -88,6 +88,10 @@ def _segment(source: Path, output: Path, size: tuple[int, int], start: float,
 
 
 def assemble(state: State, start: str | None, end: str | None, output: Path | None) -> Path:
+    return Path(assemble_data(state, start, end, output)["path"])
+
+
+def assemble_data(state: State, start: str | None, end: str | None, output: Path | None) -> dict:
     shots = state.section(start, end)
     if not shots:
         raise FilmflowError("No shots to assemble")
@@ -120,4 +124,5 @@ def assemble(state: State, start: str | None, end: str | None, output: Path | No
         target.hardlink_to(part)
     finally:
         part.unlink(missing_ok=True)
-    return target
+    return {"path": str(target), "duration": rendered / DEFAULT_FPS, "fps": DEFAULT_FPS,
+            "size": list(size), "shot_order": [shot.id for shot in shots]}

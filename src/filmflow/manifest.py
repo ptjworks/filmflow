@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from pathlib import Path
 
 from .config import Config, FilmflowError, ID, fields, number, read_yaml, relative_path, string
 
@@ -93,14 +94,17 @@ def parse_shot(config: Config, data: dict, label: str, seen: dict[str, Shot]) ->
                 after, prompt, duration, edit, tuple(checks), regions(data.get("text_regions", []), f"{label}.text_regions"), note)
 
 
+def paths(root: Path) -> list[Path]:
+    shards = sorted(path for path in (root / "manifest.d").glob("*.yaml") if ".sync-conflict-" not in path.name)
+    return [root / "manifest.yaml", *shards]
+
+
 def load(config: Config) -> dict[str, Shot]:
-    root = config.root
     result: dict[str, Shot] = {}
     common = {"ratio": "16:9", "audio": False}
     if len(config.providers) == 1:
         common["provider"] = next(iter(config.providers))
-    shards = sorted(path for path in (root / "manifest.d").glob("*.yaml") if ".sync-conflict-" not in path.name)
-    for index, path in enumerate([root / "manifest.yaml", *shards]):
+    for index, path in enumerate(paths(config.root)):
         data = fields(read_yaml(path), "version defaults shots", path.name)
         version = data.get("version")
         if type(version) is not int or version != 1:

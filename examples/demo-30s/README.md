@@ -19,7 +19,7 @@ An original, invented 30-second, three-shot example film planned end-to-end with
 | Path | Stage | Purpose |
 | --- | --- | --- |
 | `plan/gates.md` | **Stages 0–8 — Gates** | Human approval ledger: stages 0–4 signed off as an example by "the director"; stages 5–7 pending (keyframes not generated in this example); stage 8 open |
-| `plan/00_brief/brief.md` | **Stage 0 — Brief** | Target runtime (~30 s), `16:9` aspect ratio, taboos, budget caps (`CNY 200` total / `50` per run), model limits, and scope |
+| `plan/00_brief/brief.md` | **Stage 0 — Brief** | Target runtime (~30 s), `16:9` aspect ratio, taboos, budget caps (`CNY 100` total / `30` per run), model limits, and scope |
 | `plan/01_script/script.md` | **Stage 1 — Script** | Original wordless 3-beat visual and sound script for *After the Glasshouse Rain* |
 | `plan/01_script/analysis.md` | **Stage 1 — Script** | Beat-by-beat breakdown, shot strategy, hand-off opportunities, and generation risk table |
 | `plan/02_bible/characters.md` | **Stage 2 — Bible** | Identity, hair, wardrobe, posture, and do-not-change locks for Maren (`C001`) |
@@ -58,27 +58,32 @@ An original, invented 30-second, three-shot example film planned end-to-end with
 
 This runs the production steps offline with the free `fake` provider: no API key, no cost. Work on a copy, because filmflow writes its state into the project folder. Install filmflow first (see the [repository README](../../README.md#install)), or run `PYTHONPATH=<repository>/src python -m filmflow …` instead of `filmflow …`.
 
+Gates 5–8 in `plan/gates.md` are left open on purpose: with the free fake provider and placeholder keyframes you may run the production steps to see the CLI work; a real film passes those gates first. Because the fake provider is free, the example runs all three shots at once with `--next 3`; with a paid provider, follow the [production skill](../../skills/filmflow-production/SKILL.md) and run one take at a time.
+
 ```bash
 # from the repository root
-cp -R examples/demo-30s /tmp/demo-30s
-cd /tmp/demo-30s
+cp -R examples/demo-30s <new-folder>   # any folder that does not exist yet
+cd <new-folder>
 python tools/make_placeholders.py      # stand-in keyframes, no image model needed
 filmflow preflight                     # checks inputs, prints the estimate
 filmflow run --next 3                  # dry run: prints each request and the estimate, sends nothing
 filmflow run --next 3 --live           # fake provider: free, produces three takes
 filmflow status                        # shot, status, takes, latest take id, cost, draft expiry
-filmflow qa <take-id>                  # warning-only checks for one take
+filmflow sheet <take-id>               # contact sheet: look at it, for each take
+filmflow qa <take-id>                  # warning-only checks: read them, for each take
 filmflow review                        # static HTML review page; path printed
-filmflow decide <take-id> select       # once per shot
+filmflow decide <take-id> select       # once per shot, after its sheet and QA
 filmflow assemble                      # rough cut MP4 in manifest order; path printed
 filmflow ledger
 ```
 
 - The placeholders are labelled colour gradients in the palette of `plan/02_bible/style.md`. They are git-ignored, and the script never overwrites an existing keyframe, so you can drop real ones in their place.
 - The dry run ends with "Dry run: no requests sent. Use --live to submit." and creates no `.filmflow/` folder.
+- Fake takes are slow push-ins over the placeholder keyframes (cross-fades for `first_last` shots), at the draft resolution (854×480 for this 16:9 film). There is little motion to judge.
 - The live run prints lines such as `T-SH010_v01_t01_<machine>_<hash>: succeeded`, at 0.0000 CNY per take, with drafts that expire 14 days later. Copy take ids from `filmflow status`.
 - `review` writes `.filmflow/review/<id>/index.html`; `assemble` writes `.filmflow/cuts/<id>.mp4` (or the path given with `--out FILE`).
-- The cut is 28.5 s, the sum of the `edit_seconds`, at 1920×1080, 24 fps, with BT.709 colour tags. The 1.5 s closing sound tail that makes the 30 s master is post-production work.
+- The cut is 28.5 s, the sum of the `edit_seconds`, at 1920×1080, 24 fps, with BT.709 colour tags and a silent stereo track. The 1.5 s closing sound tail that makes the 30 s master is post-production work.
+- Post tools that make sense on the example: `filmflow frames qa <cut> --out cut_qa` (it flags the 2 shot boundaries and writes 2 strips), `filmflow boards --out boards` and `filmflow animatic --out animatic.mp4 --labels`. `frames dupes` is meant for moving shots; it warns about static footage when more than half the frames repeat.
 - `qa`, `review`, `sheet`, `assemble` and `probe` need ffmpeg and ffprobe. `FILMFLOW_MACHINE` optionally names this machine's id.
 
 To run it on a paid provider instead, follow [docs/cli.md](../../docs/cli.md): set the provider and caps in `filmflow.yaml` yourself, export the API key, and check `filmflow run` without `--live` before spending.

@@ -1,0 +1,14 @@
+{
+  "name": "filmflow",
+  "description": "The filmflow skills for Claude Code.",
+  "owner": {
+    "name": "filmflow maintainers"
+  },
+  "plugins": [
+    {
+      "name": "filmflow",
+      "source": "./",
+      "description": "The create-storyboard and filmflow-production skills. The filmflow CLI is a separate Python package."
+    }
+  ]
+}

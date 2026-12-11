@@ -35,7 +35,7 @@ This skill is the planning half of filmflow. It owns stages 0–7 and hands off 
 | 7 | Video prompts | `plan/07_video_prompts/` | review | none |
 | 8 | Hand-off | `manifest.yaml`, `prompts/video/<id>.txt` | the person approves the dry-run estimate | — |
 
-Stages 8–13 (drafts, upgrade, sound, assembly, finishing, delivery) are run with the CLI and by people. This skill's `references/pitfalls.md` still applies there: use it when reviewing takes and cuts.
+Stages 8–13 (drafts, upgrade, sound, assembly, finishing, delivery) are run with the CLI and by people, guided by the `filmflow-production` skill. This skill's `references/pitfalls.md` still applies there: use it when reviewing takes and cuts.
 
 ## Runtime
 
@@ -43,6 +43,7 @@ Stages 8–13 (drafts, upgrade, sound, assembly, finishing, delivery) are run wi
 - Real planning needs a coding agent that can read and write files and run commands (Claude Code, Codex, Gemini CLI or similar).
 - Use a multimodal model whenever images or clips must be reviewed: reference sheets, keyframes, boards, takes.
 - Use the strongest reasoning setting available for long or multi-scene films and dense hand-off matrices. Smaller models can run the scaffold but tend to lose continuity, hand-off logic and cross-language consistency.
+- From stage 6 on, the `filmflow` CLI helps (`filmflow animatic`, then the hand-off). Check it with `filmflow --version`, which prints `filmflow <version>`. If it is missing, ask the person, then install it: `pip install "filmflow @ git+https://github.com/ptjworks/filmflow"`, or `pip install -e .` from a checkout. It needs ffmpeg and ffprobe, and runs on macOS, Linux or WSL.
 - See `references/runtime-and-platform.md` before promising a user a particular setup.
 
 ## Hard rules
@@ -92,7 +93,7 @@ Read `references/storyboard_workflow.md` for the detailed rules of every stage a
 5. **Keyframes** → reference sheets in `plan/05_keyframes/refs/`, every generated image in `plan/05_keyframes/candidates/` (never overwritten), each logged in `image_log.md` with the engine that made it. Review every frame with `keyframe_review.md`; copy approved frames to `keyframes/<id>.png` (and `keyframes/<id>_last.png`). Spend: images. Gate: keyframe review — hands, faces, cause and effect, stray text, identity and hero objects against their references.
 6. **Animatic** → `plan/06_animatic/timing_sheet.md`, `temp_voice.md`, `animatic_review.md`, and a local `animatic.mp4`: the approved keyframes held for their `edit_seconds`, cut against a temporary voice (text-to-speech or a scratch recording) and key sound cues. Gate: the film must work as an animatic; no video budget opens until it passes. Fix story, timing and missing shots here, where they cost nothing.
 7. **Video prompts** → `plan/07_video_prompts/video_prompts.md`. One prompt per shot, written while looking at the locked keyframe: the motion from that frame, the action end and hand-off state, one camera move, timed dialogue for on-camera speech. Gate: review.
-8. **Hand-off** → follow `references/filmflow_handoff.md`: in a new film folder, run `filmflow init` first, before writing the manifest (it creates `filmflow.yaml` and an empty `manifest.yaml`, refuses to overwrite either, and sets up only the free `fake` provider with budget caps of 0); ask the person to set the budget caps from the brief and add their paid provider; write `prompts/video/<id>.txt` (prompt text only: no `TODO`, no time beyond `gen_seconds`) and replace the shot list in `manifest.yaml` (production order = shot order); run `filmflow preflight` and a dry `filmflow run`, and show the person the estimate and every warning. Stop there.
+8. **Hand-off** → follow `references/filmflow_handoff.md`: in a new film folder, run `filmflow init` first, before writing the manifest (it creates `filmflow.yaml` and an empty `manifest.yaml`, refuses to overwrite either, and sets up only the free `fake` provider with budget caps of 0); ask the person to set the budget caps from the brief and add their paid provider; write `prompts/video/<id>.txt` (prompt text only: no `TODO`, no time beyond `gen_seconds`) and replace the shot list in `manifest.yaml` (production order = shot order); run `filmflow preflight` and a dry `filmflow run`, and show the person the estimate and every warning. Stop there: everything after the dry run follows the `filmflow-production` skill.
 
 ## Package scaffold
 

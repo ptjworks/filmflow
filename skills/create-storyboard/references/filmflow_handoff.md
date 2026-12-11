@@ -4,6 +4,7 @@ At stage 8 the plan becomes production input. The agent writes the files that th
 
 ## Preconditions
 
+- The `filmflow` CLI is installed: `filmflow --version` prints `filmflow <version>`, and so do `ffmpeg -version` and `ffprobe -version`. If the CLI is missing, ask the person, then install it with `pip install "filmflow @ git+https://github.com/ptjworks/filmflow"` (or `pip install -e .` from a checkout).
 - `plan/gates.md` records stages 0–7 as passed, including the animatic.
 - Every shot has an approved `keyframes/<id>.png`; every `first_last` shot also has `keyframes/<id>_last.png`.
 - Every shot has a reviewed video prompt in `plan/07_video_prompts/video_prompts.md`.
@@ -14,8 +15,8 @@ At stage 8 the plan becomes production input. The agent writes the files that th
 2. **Leave money settings to the person.** `init` configures only the free `fake` provider and budget caps of `0`. Show the person the brief's budget and ask them to set `budget.total`, `budget.per_run_max` and `budget.currency` (Ark Seedance requires `CNY`) and to add their paid provider (`adapter`, `model`, `api_key_env`, and `prices` taken from the provider's current price page; filmflow has no built-in prices, so every command stops with an error until they are set). You may draft the edit for them to confirm, but never fill in prices from memory. Never write an API key into any file; `api_key_env` names an environment variable.
 3. **Write the prompts.** For each shot, write `prompts/video/<id>.txt`: the prompt text only, in one language, no IDs or planning notes. Preflight rejects a prompt that is empty, contains `TODO`, contains a banned term, or mentions a time (such as `6 s`) longer than the shot's `gen_seconds`.
 4. **Write the manifest.** Replace the shot list in `manifest.yaml`: one entry per shot, **in shot order** (production order is list order). Set `defaults.provider` to the paid provider's ID once it exists; until then shots use `fake`.
-5. **Check.** Run `filmflow preflight` and `filmflow run` (a dry run without `--live`). Show the person the estimate, the shot order and every warning or error. A `chain` shot shows as blocked until its upstream shot has a selected draft; that is expected.
-6. **Stop.** The person decides whether and when to run with `--live`.
+5. **Check.** Run `filmflow preflight --json` and `filmflow run --json` (a dry run without `--live`). Show the person the `total_estimate`, each shot's `estimate` and `blocked` reason, the shot order and every warning on stderr. A `chain` shot shows as blocked until its upstream shot has a selected draft; that is expected.
+6. **Stop.** The person decides whether and when to run with `--live`. Everything after the dry run (drafts, review, decisions, upgrades, sound, assembly and finishing) follows the `filmflow-production` skill (`skills/filmflow-production/SKILL.md`).
 
 ## Mapping a shot card to a manifest entry
 
@@ -79,6 +80,6 @@ shots:
 
 After drafts are selected, `filmflow quote` writes a quote for the final resolution. A quote is valid for 24 hours and cannot include a draft that expires within one hour; `filmflow due` lists expiry dates. The upgrade spends only with `filmflow promote --quote <id> --live --yes`, which the person runs or explicitly approves.
 
-## What the skill does after hand-off
+## After the hand-off
 
-Nothing paid. When the person asks, the agent can read `filmflow status`, `review` pages and QA reports, help review takes, cuts and sound against `pitfalls.md`, write a new input version after a redo decision (new keyframe or prompt), or revise the plan, reopening the relevant gate. `filmflow assemble` renders a silent still-based cut from the keyframes for any shot without a selected draft, which is handy for re-checking timing.
+Production belongs to the `filmflow-production` skill: the spending rule, the draft loop, upgrades and the post-production tools. This skill comes back when a redo needs a new input version (a new keyframe or prompt) or the plan changes; reopen the relevant gate and pass it again before the new input goes to the CLI.

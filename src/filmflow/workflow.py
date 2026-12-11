@@ -40,10 +40,80 @@ def display(job: Job, currency: str) -> None:
     print(json.dumps(job.request.describe(), ensure_ascii=False, indent=2))
 
 
-def drafts(state: State, args) -> list[Job]:
+def _shot_entry(state: State, shot, job: Job | None = None, blocked: str | None = None) -> dict:
+    if job is not None:
+        model = job.request.model
+        mode = job.request.mode
+        seconds = job.request.seconds
+        ratio = job.request.ratio
+        audio = job.request.audio
+        resolution = job.request.resolution
+        estimate = job.estimate
+        first = job.request.first.path if job.request.first else shot.first
+        last = job.request.last.path if job.request.last else shot.last
+    else:
+        model = None
+        resolution = None
+        estimate = None
+        try:
+            adapter = state.adapter(shot.provider)
+            model = adapter.model
+            resolution = adapter.capabilities.initial_resolution
+            estimate = adapter.price(resolution).cost(shot.gen_seconds)
+        except FilmflowError:
+            pass
+        mode = shot.mode
+        seconds = shot.gen_seconds
+        ratio = shot.ratio
+        audio = shot.audio
+        first = shot.first
+        last = shot.last
+    return {
+        "id": shot.id,
+        "provider": shot.provider,
+        "model": model,
+        "mode": mode,
+        "seconds": seconds,
+        "ratio": ratio,
+        "audio": audio,
+        "resolution": resolution,
+        "estimate": estimate,
+        "first": first,
+        "last": last,
+        "prompt_path": shot.prompt,
+        "blocked": blocked,
+    }
+
+
+def _take_entry(take: Take) -> dict:
+    cost_status = money.cost_status(take)
+    entry = {
+        "take_id": take.id,
+        "shot": take.shot,
+        "kind": take.kind,
+        "status": take.status,
+        "charge": take.cost if cost_status == "settled" else 0.0,
+        "reserved": take.cost if cost_status == "reserved" else 0.0,
+        "video": take.video,
+    }
+    if take.from_draft is not None:
+        entry["from_draft"] = take.from_draft
+    return entry
+
+
+def _take_totals(takes: list[dict]) -> dict:
+    return {
+        "total_charge": float(events.total(take["charge"] for take in takes)),
+        "total_reserved": float(events.total(take["reserved"] for take in takes)),
+        "takes": takes,
+    }
+
+
+def _draft_plan(state: State, args, *, show: bool) -> tuple[list[Job], list[dict], list[str]]:
     if args.ids and (args.start or args.end or args.next is not None):
         raise FilmflowError("Choose explicit shot IDs or --next/--from/--to")
     section = state.section(args.start, args.end)
+    skipped: list[tuple] = []
     if args.ids:
         for sid in args.ids:
             state.shot(sid)
@@ -57,11 +127,16 @@ def drafts(state: State, args) -> list[Job]:
     else:
         if args.skip_blocked and args.command == "run" and not (args.why or "").strip():
             raise FilmflowError("--skip-blocked requires --why TEXT")
-        shots = preflight.pending(state, section, args.next or 1, args.force, args.skip_blocked, report=print)
+        shots = preflight.pending(state, section, args.next or 1, args.force, args.skip_blocked,
+                                  report=print, blocked=None if show else skipped)
     if not shots and (args.command == "run" or args.next is not None):
+        if not show and skipped and not getattr(args, "live", False):
+            entries = [_shot_entry(state, shot, blocked=reason) for shot, reason in skipped]
+            return [], entries, [f"No shots are ready for {args.command}"]
         raise FilmflowError(f"No shots are ready for {args.command}")
-    jobs = []
-    errors = []
+    jobs: list[Job] = []
+    entries_by_id: dict[str, dict] = {}
+    errors: list[str] = []
     for shot in shots:
         try:
             stage, reason = preflight.stages(state, shot)
@@ -78,13 +153,57 @@ def drafts(state: State, args) -> list[Job]:
                 print(f"Warning: {shot.id}: {warning}")
             job = Job(shot.id, shot.provider, card.request, card.estimate)
             jobs.append(job)
-            display(job, state.config.currency)
+            if show:
+                display(job, state.config.currency)
+            else:
+                entries_by_id[shot.id] = _shot_entry(state, shot, job=job)
         except FilmflowError as exc:
             errors.append(f"{shot.id}: {exc}")
+            if not show:
+                entries_by_id[shot.id] = _shot_entry(state, shot, blocked=str(exc))
+    if show:
+        return jobs, [], errors
+    for shot, reason in skipped:
+        entries_by_id.setdefault(shot.id, _shot_entry(state, shot, blocked=reason))
+    entries = [entries_by_id[shot.id] for shot in section if shot.id in entries_by_id]
+    return jobs, entries, errors
+
+
+def drafts(state: State, args) -> list[Job]:
+    jobs, _, errors = _draft_plan(state, args, show=True)
     if errors:
         raise FilmflowError("\n".join(errors))
     preflight.check_spend(state, (job.estimate for job in jobs), args.max_spend)
     return jobs
+
+
+def preflight_json(state: State, args) -> tuple[int, dict]:
+    jobs, entries, errors = _draft_plan(state, args, show=False)
+    payload: dict = {
+        "dry_run": True,
+        "currency": state.config.currency,
+        "total_estimate": float(events.total(job.estimate for job in jobs)),
+        "shots": entries,
+    }
+    if errors:
+        payload["error"] = "\n".join(errors)
+        return 1, payload
+    preflight.check_spend(state, (job.estimate for job in jobs), args.max_spend)
+    return 0, payload
+
+
+def _execute_run(state: State, args, jobs: list[Job]) -> tuple[int, list[str]]:
+    if (args.why or "").strip():
+        state.record("note", shots=[job.shot for job in jobs], why=args.why.strip())
+    for job in jobs:
+        state.record("claim", shot=job.shot, until=events.now() + CLAIM_SECONDS)
+    run_ids: list[str] = []
+    try:
+        code = drive(state, jobs, args.max_spend, args.force, bool(args.force and args.ids), run_ids=run_ids)
+    finally:
+        for job in jobs:
+            state.record("unclaim", shot=job.shot)
+    return code, run_ids
 
 
 def run(state: State, args) -> int:
@@ -92,20 +211,30 @@ def run(state: State, args) -> int:
     if not args.live:
         print("Dry run: no requests sent. Use --live to submit.")
         return 0
-    if (args.why or "").strip():
-        state.record("note", shots=[job.shot for job in jobs], why=args.why.strip())
-    for job in jobs:
-        state.record("claim", shot=job.shot, until=events.now() + CLAIM_SECONDS)
-    try:
-        return drive(state, jobs, args.max_spend, args.force, bool(args.force and args.ids))
-    finally:
-        for job in jobs:
-            state.record("unclaim", shot=job.shot)
+    code, _ = _execute_run(state, args, jobs)
+    return code
 
 
-def promote(state: State, args) -> int:
+def run_json(state: State, args) -> tuple[int, dict]:
+    if not args.live:
+        return preflight_json(state, args)
+    jobs, _, errors = _draft_plan(state, args, show=False)
+    if errors:
+        raise FilmflowError("\n".join(errors))
+    preflight.check_spend(state, (job.estimate for job in jobs), args.max_spend)
+    code, run_ids = _execute_run(state, args, jobs)
+    takes = [_take_entry(state.take(tid)) for tid in run_ids]
+    return code, {
+        "dry_run": False,
+        "currency": state.config.currency,
+        **_take_totals(takes),
+    }
+
+
+def _promote_jobs(state: State, args, *, show: bool) -> tuple[events.Quote, list[Job]]:
     quote = money.validate_quote(state, args.quote)
-    money.show_quote(state, quote)
+    if show:
+        money.show_quote(state, quote)
     jobs = []
     for tid in quote.items:
         used = any(take.quote_id == quote.id and take.from_draft == tid and
@@ -116,12 +245,55 @@ def promote(state: State, args) -> int:
         draft, request, estimate = money.quoted_request(state, quote, tid)
         job = Job(draft.shot, draft.provider, request, estimate, tid, quote.id)
         jobs.append(job)
-        display(job, state.config.currency)
+        if show:
+            display(job, state.config.currency)
     preflight.check_spend(state, (job.estimate for job in jobs), args.max_spend)
+    return quote, jobs
+
+
+def promote(state: State, args) -> int:
+    _, jobs = _promote_jobs(state, args, show=True)
     if not (args.live and args.yes):
         print("Dry run: no requests sent. Approve the quote with --live --yes to submit.")
         return 0
     return drive(state, jobs, args.max_spend)
+
+
+def promote_json(state: State, args) -> tuple[int, dict]:
+    quote, jobs = _promote_jobs(state, args, show=False)
+    if not (args.live and args.yes):
+        shots = [
+            {
+                "id": job.shot,
+                "from_draft": job.draft,
+                "provider": job.provider,
+                "model": job.request.model,
+                "mode": job.request.mode,
+                "seconds": job.request.seconds,
+                "ratio": job.request.ratio,
+                "audio": job.request.audio,
+                "resolution": job.request.resolution,
+                "estimate": job.estimate,
+                "blocked": None,
+            }
+            for job in jobs
+        ]
+        return 0, {
+            "dry_run": True,
+            "quote_id": quote.id,
+            "currency": state.config.currency,
+            "total_estimate": float(events.total(job.estimate for job in jobs)),
+            "shots": shots,
+        }
+    run_ids: list[str] = []
+    code = drive(state, jobs, args.max_spend, run_ids=run_ids)
+    takes = [_take_entry(state.take(tid)) for tid in run_ids]
+    return code, {
+        "dry_run": False,
+        "quote_id": quote.id,
+        "currency": state.config.currency,
+        **_take_totals(takes),
+    }
 
 
 def _guard(state: State, job: Job, take_id: str | None, run_ids: list[str], cap: float | None,
@@ -365,14 +537,16 @@ def inspect_task(state: State, take: Take) -> bool:
     return take.status in OPEN
 
 
-def drive(state: State, jobs: list[Job], cap: float | None, force: bool = False, force_claim: bool = False) -> int:
+def drive(state: State, jobs: list[Job], cap: float | None, force: bool = False, force_claim: bool = False,
+          *, run_ids: list[str] | None = None) -> int:
     state.reload()
     state.verify_writable()
     for take in state.in_flight(mine=True):
         if take.status in UNKNOWN:
             reconcile(state, take)
     pending = deque(jobs)
-    run_ids: list[str] = []
+    if run_ids is None:
+        run_ids = []
     stalled: set[str] = set()
     problem = False
     while True:
@@ -407,9 +581,11 @@ def drive(state: State, jobs: list[Job], cap: float | None, force: bool = False,
     return int(bool(problem or pending or state.in_flight(mine=True)))
 
 
-def resume(state: State, args) -> int:
+def resume_json(state: State, args) -> tuple[int, dict]:
+    repaired = 0
     if args.repair:
-        print(f"Quarantined {state.repair()} corrupt event lines from {state.machine}")
+        repaired = state.repair()
+        print(f"Quarantined {repaired} corrupt event lines from {state.machine}")
     state.verify_writable()
     manual = ([args.assign[0]] if args.assign else []) + args.release
     if len(set(manual)) != len(manual):
@@ -418,19 +594,41 @@ def resume(state: State, args) -> int:
         take = state.take(tid)
         if take.machine != state.machine or (take.status not in UNKNOWN and not take.orphan):
             raise FilmflowError(f"{tid} is not an uncertain or orphan take owned by this machine")
+    touched: list[str] = []
+
+    def track(tid: str) -> None:
+        if tid not in touched:
+            touched.append(tid)
+
     if args.assign:
         tid, task_id = args.assign
         state.record("assigned", take_id=tid, task_id=task_id, how="manual")
+        track(tid)
     for tid in args.release:
         state.record("released", take_id=tid)
+        track(tid)
     ready = True
-    for take in state.takes.values():
+    for take in list(state.takes.values()):
         if take.machine != state.machine or take.status != "succeeded" or take.orphan:
             continue
         if _needs_video(state, take) or _needs_frame(state, take):
+            track(take.id)
             try:
                 ready &= inspect_task(state, take)
             except (FilmflowError, OSError) as exc:
                 print(f"{take.id}: recovery paused ({exc})")
                 ready = False
-    return drive(state, [], None) or int(not ready)
+    for take in state.in_flight(mine=True):
+        track(take.id)
+    code = drive(state, [], None) or int(not ready)
+    takes = [state.take(tid) for tid in touched if tid in state.takes]
+    return code, {
+        "repaired": repaired,
+        **_take_totals([{**_take_entry(take), "orphan": take.orphan} for take in takes]),
+        "in_flight": len(state.in_flight(mine=True)),
+    }
+
+
+def resume(state: State, args) -> int:
+    code, _ = resume_json(state, args)
+    return code

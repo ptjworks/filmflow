@@ -7,7 +7,7 @@ For contributors. This note explains the rules filmflow is built on, how the par
 A workflow for making short AI films (30 s – 10 min) with a coding agent:
 
 1. **Plan** with an agent skill (`skills/create-storyboard`): brief, script, bible, storyboard, prompts, keyframes, animatic.
-2. **Produce** with a command line (`filmflow`): a manifest of shots, preflight checks, a budget ledger, image-to-video submissions, automatic quality checks, review pages, a rough cut.
+2. **Produce** with a command line (`filmflow`): a manifest of shots, preflight checks, a budget ledger, image-to-video submissions, automatic quality checks, review pages, a rough cut, and local post-production tools. A second skill (`skills/filmflow-production`) guides an agent through these stages.
 3. **Gate** every paid step behind a human decision.
 
 Audience: solo creators and small teams who use a coding agent (Claude Code, Codex, Gemini CLI, …), cloud image-to-video APIs, and ffmpeg.
@@ -20,7 +20,7 @@ Audience: solo creators and small teams who use a coding agent (Claude Code, Cod
 4. **No binary media in the repository.** Tests synthesise frames and videos at run time (Pillow, ffmpeg) in a temporary folder. `.gitignore` excludes common media types.
 5. **No moderation evasion.** An input rejected by an image filter may be resubmitted byte for byte unchanged, up to `rules.filter_resubmits` times (default 5). Nothing in filmflow alters, re-encodes, adds noise to or resizes an image to get past a filter.
 6. **Checks warn, people decide.** QA never rejects, selects or upgrades a take on its own.
-7. **Language.** Code, comments, identifiers and CLI messages in English. User-facing docs (`README`, `docs/workflow.md`) also in Simplified Chinese (`*.zh-CN.md`); keep both in step.
+7. **Language.** Code, comments, identifiers and CLI messages in English. User-facing docs (`README`, `docs/workflow.md`, `docs/post.md`, `docs/upscaling.md`) also in Simplified Chinese (`*.zh-CN.md`); keep both in step.
 
 ## 3. Stages and gates
 
@@ -49,8 +49,12 @@ The skill hands off to the CLI at stage 8 by writing `manifest.yaml` and `prompt
 README.md, README.zh-CN.md      overview, install, links
 docs/workflow.md (+ .zh-CN)     the stages for users
 docs/cli.md                     command and file reference
+docs/post.md (+ .zh-CN)         post-production by problem
+docs/upscaling.md (+ .zh-CN)    fitting an external upscaler
 docs/design.md                  this note
+.claude-plugin/                 Claude Code plugin and marketplace manifests (the two skills only)
 skills/create-storyboard/       the planning skill (derived from an MIT skill by Tate Zhou; see its LICENSE and NOTICE.md)
+skills/filmflow-production/     the production skill: stages 8–13 with the CLI
 src/filmflow/                   the CLI
   cli.py                        argument parsing, root lookup, locking, dispatch
   config.py                     filmflow.yaml loading, strict YAML, machine ID
@@ -62,6 +66,12 @@ src/filmflow/                   the CLI
   money.py                      decisions, quotes, ledger, due dates, status
   providers/                    adapters: base protocol, fake, ark_seedance
   media/                        probe, QA, contact sheets, review pages, assembly
+  post/                         local post-production commands; never contact a provider
+    common.py                   --out and --force rules, JSON reports, optional imports
+    audio/                      align, lipsync, pitch, measure, verify, mix
+    video/                      colour and frames commands
+    stills/                     still patch and fill
+    preview/                    animatic and boards
 tests/                          pytest, offline
 examples/demo-30s/              an invented three-shot planning package
 ```

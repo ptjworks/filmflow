@@ -6,7 +6,7 @@ from PIL import Image, ImageDraw
 
 from filmflow import config, events
 from filmflow.cli import main
-from filmflow.providers import ark_seedance
+from filmflow.providers import ark_seedance, fake
 
 
 @pytest.fixture(autouse=True)
@@ -84,4 +84,6 @@ def project(tmp_path):
 @pytest.fixture
 def fast(project, monkeypatch):
     monkeypatch.setattr("filmflow.media.qa.run", lambda state, take: None)
+    frame_size = fake._frame_size
+    monkeypatch.setattr(fake, "_frame_size", lambda resolution, ratio: frame_size("90p", ratio))
     return project

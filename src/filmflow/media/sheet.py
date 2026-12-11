@@ -41,6 +41,7 @@ def write_sheet(images: list[tuple[str, Image.Image]], output: Path) -> None:
     canvas.save(output, format="JPEG", quality=88)
 
 
-def make_sheet(path: Path, output: Path, explicit: list[float] | None = None) -> None:
+def make_sheet(path: Path, output: Path, explicit: list[float] | None = None) -> list[float]:
     times = sample_times(probe(path), explicit)
     write_sheet([(f"{t:.2f} s", frame(path, seconds=t, width=320)) for t in times], output)
+    return times

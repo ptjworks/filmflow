@@ -181,7 +181,7 @@ The animatic is the film made of the approved keyframes, each held for its `edit
      -c:v copy -c:a aac plan/06_animatic/animatic.mp4
    ```
 
-   Alternatively, once `filmflow init` has run and a manifest lists the shots, `filmflow assemble` renders every shot without a selected draft as a still of its keyframe for `edit_seconds` (silent; lay the temporary voice under it). Nothing is spent.
+   Alternatively, once `filmflow init` has run and a manifest lists the shots, `filmflow animatic --out plan/06_animatic/animatic.mp4 --audio plan/06_animatic/temp_voice.wav` holds each keyframe for its `edit_seconds` in manifest order, with the temporary voice, and `filmflow boards --out plan/06_animatic/boards` draws one board per shot. Nothing is spent.
 
 4. Watch it with the person. Note every problem in `animatic_review.md`: story gaps, missing shots, lines that do not fit, beats that need air.
 5. Fix in the plan (storyboard, keyframes, timing), rebuild, watch again.

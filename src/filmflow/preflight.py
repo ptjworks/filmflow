@@ -152,7 +152,8 @@ def redo_problem(state: State, shot: Shot, fingerprint: str | None = None) -> st
     return None
 
 
-def pending(state: State, shots: list[Shot], count: int, force: bool, skip: bool, *, report=None) -> list[Shot]:
+def pending(state: State, shots: list[Shot], count: int, force: bool, skip: bool, *,
+            report=None, blocked: list[tuple[Shot, str]] | None = None) -> list[Shot]:
     result = []
     for shot in shots:
         if len(result) == count:
@@ -170,6 +171,8 @@ def pending(state: State, shots: list[Shot], count: int, force: bool, skip: bool
                 continue
             status, reason = "blocked", problem
         if status == "blocked":
+            if blocked is not None:
+                blocked.append((shot, reason))
             if report:
                 report(f"{'Skipping' if skip else 'Blocked at'} {shot.id}: {reason}")
             if not skip:

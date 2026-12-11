@@ -43,6 +43,10 @@ def _card(state: State, directory: Path, take: Take) -> str:
 
 
 def build(state: State, ids: list[str], batch: int) -> Path:
+    return Path(build_data(state, ids, batch)["path"])
+
+
+def build_data(state: State, ids: list[str], batch: int) -> dict:
     for sid in ids:
         state.shot(sid)
     shots = [shot for shot in state.shots.values()
@@ -88,4 +92,4 @@ video,img{display:block;width:100%;height:auto;margin:.5rem 0} pre{white-space:p
     index.write_text(page + f"<h1>{_text(state.config.project)} · review</h1><p>{len(takes)} drafts · "
                      f"{len(sections)} shots · estimated upgrades {price} · earliest expiry {expiry}</p>"
                      + empty + "\n".join(sections) + "</body></html>\n", encoding="utf-8")
-    return index
+    return {"path": str(index), "shot_count": len(sections), "take_count": len(takes)}

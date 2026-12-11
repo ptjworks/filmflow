@@ -32,7 +32,7 @@ def ffmpeg(*args: str, timeout: int = 180) -> bytes:
                 "-filter_threads", "1", "-filter_complex_threads", "1", *args, timeout=timeout)
 
 
-def probe(path: Path, *, count_frames: bool = False) -> dict:
+def probe(path: Path, *, count_frames: bool = False, stream_details: bool = False) -> dict:
     if not path.is_file():
         raise FilmflowError(f"Media file is missing: {path}")
     options = ["-count_frames"] if count_frames else []
@@ -46,9 +46,8 @@ def probe(path: Path, *, count_frames: bool = False) -> dict:
     try:
         if video is None:
             raise ValueError
-        duration = video.get("duration", "N/A")
-        if duration == "N/A":
-            duration = data["format"]["duration"]
+        stream_duration = video.get("duration", "N/A")
+        duration = data["format"]["duration"] if stream_duration == "N/A" else stream_duration
         fps = float(Fraction(video["avg_frame_rate"]))
         sar = video.get("sample_aspect_ratio", "N/A")
         pixel_ratio = float(Fraction(sar.replace(":", "/"))) if sar not in ("N/A", "0:1") else 1.0
@@ -59,9 +58,24 @@ def probe(path: Path, *, count_frames: bool = False) -> dict:
             output["frames"] = int(video["nb_read_frames"])
         for key in ("color_range", "color_space", "color_primaries", "color_transfer"):
             output[key] = video.get(key)
+        if stream_details:
+            origin = data.get("format", {}).get("start_time", "0")
+            video_end = Fraction(duration)
+            # The container duration is already measured from the container origin.
+            if stream_duration != "N/A":
+                video_end += Fraction(video.get("start_time", origin)) - Fraction(origin)
+            output.update(video_end=float(video_end),
+                          sample_aspect_ratio=sar if sar not in ("N/A", "0:1") else "1:1",
+                          rotation=next((side["rotation"] for side in video.get("side_data_list", [])
+                                         if "rotation" in side), 0))
         return output
     except (KeyError, ValueError, ZeroDivisionError) as exc:
         raise FilmflowError(f"No timed video stream in {path}") from exc
+
+
+def require_unrotated(rotation: int) -> None:
+    if rotation:
+        raise FilmflowError("Video output requires input with rotation baked into its pixels")
 
 
 def video_input(path: Path) -> tuple[str, ...]:

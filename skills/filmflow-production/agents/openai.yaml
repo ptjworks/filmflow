@@ -1,0 +1,4 @@
+interface:
+  display_name: "filmflow Production"
+  short_description: "Run drafts, reviews, upgrades and post-production with the filmflow CLI, with every paid step approved by a person."
+  default_prompt: "Use $filmflow-production to take my film folder from the dry-run estimate to a finished cut: show me each estimate before spending, review takes with me, and fix sound, colour and frames with filmflow's post tools."

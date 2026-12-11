@@ -12,4 +12,4 @@ A gate is passed only when a person approves it in their own words. The agent re
 | 5 | Keyframes | pending — keyframes not generated in this example |  |  | Keyframe review; spends on images (no binary images committed to git) |
 | 6 | Animatic | pending — keyframes not generated in this example |  |  | No video budget opens until passed |
 | 7 | Video prompts | pending — keyframes not generated in this example |  |  | Example video prompts are pre-drafted against the planned keyframes for demonstration; re-verify once Stage 5–6 pass |
-| 8 | Hand-off | open |  |  | Awaits stages 5–7 and the person's approval of the `filmflow` dry-run estimate |
+| 8 | Hand-off | open |  |  | Awaits stages 5–7 and the person's approval of the `filmflow` dry-run estimate. Gates 5–8 are left open on purpose: with the free fake provider and placeholder keyframes you may run production to see the CLI work; a real film passes them first. |

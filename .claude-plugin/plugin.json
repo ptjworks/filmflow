@@ -1,0 +1,17 @@
+{
+  "name": "filmflow",
+  "description": "Agent skills for short AI films with the filmflow CLI: plan a storyboard package before any paid video, then run gated production and post-production after the hand-off.",
+  "author": {
+    "name": "filmflow maintainers"
+  },
+  "homepage": "https://github.com/ptjworks/filmflow",
+  "repository": "https://github.com/ptjworks/filmflow",
+  "license": "MIT",
+  "keywords": [
+    "film",
+    "storyboard",
+    "image-to-video",
+    "video",
+    "post-production"
+  ]
+}

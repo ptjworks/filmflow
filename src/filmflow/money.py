@@ -19,7 +19,12 @@ def timestamp(epoch: float | None) -> str:
     return datetime.fromtimestamp(epoch, timezone.utc).strftime("%Y-%m-%d %H:%M UTC") if epoch is not None else "—"
 
 
-def decide(state: State, take_id: str, verdict: str, interval: str | None, reason: str | None) -> None:
+def iso_timestamp(epoch: float | None) -> str | None:
+    return datetime.fromtimestamp(epoch, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if epoch is not None else None
+
+
+def decide(state: State, take_id: str, verdict: str, interval: str | None, reason: str | None,
+           *, quiet: bool = False) -> dict:
     take = state.take(take_id)
     if take.kind != "draft" or take.status != "succeeded" or take.orphan:
         raise FilmflowError("Only successful drafts can receive a decision")
@@ -31,8 +36,17 @@ def decide(state: State, take_id: str, verdict: str, interval: str | None, reaso
         selected_range = [float(value) for value in match.groups()]
         if not 0 <= selected_range[0] < selected_range[1] <= take.seconds:
             raise FilmflowError(f"Selection range must fit within 0–{take.seconds:g}s")
-    state.record("decision", take_id=take.id, verdict=verdict, range=selected_range, reason=reason or "")
-    print(f"{take.id}: {verdict}")
+    clean_reason = reason or ""
+    state.record("decision", take_id=take.id, verdict=verdict, range=selected_range, reason=clean_reason)
+    if not quiet:
+        print(f"{take.id}: {verdict}")
+    return {
+        "take_id": take.id,
+        "shot": take.shot,
+        "verdict": verdict,
+        "range": selected_range,
+        "reason": clean_reason,
+    }
 
 
 def upgrade_request(state: State, draft: Take) -> Request:
@@ -121,6 +135,27 @@ def quoted_request(state: State, quote: Quote, draft_id: str, ignore: str | None
     return draft, request, estimate
 
 
+def quote_data(state: State, quote: Quote) -> dict:
+    items = []
+    for tid, item in quote.items.items():
+        draft = state.take(tid)
+        items.append({
+            "shot": draft.shot,
+            "take_id": tid,
+            "resolution": item["resolution"],
+            "seconds": draft.seconds,
+            "estimate": item["estimate"],
+            "draft_expiry": iso_timestamp(draft.expiry),
+        })
+    return {
+        "quote_id": quote.id,
+        "currency": quote.currency,
+        "valid_until": iso_timestamp(quote.at + QUOTE_HOURS * 3600),
+        "total_estimate": float(total(item["estimate"] for item in quote.items.values())),
+        "items": items,
+    }
+
+
 def show_quote(state: State, quote: Quote) -> None:
     print(f"Quote {quote.id} · valid until {timestamp(quote.at + QUOTE_HOURS * 3600)}")
     for tid, item in quote.items.items():
@@ -130,35 +165,76 @@ def show_quote(state: State, quote: Quote) -> None:
     print(f"Total: {total(item['estimate'] for item in quote.items.values()):.4f} {quote.currency}")
 
 
-def ledger(state: State) -> None:
+def cost_status(take: Take) -> str | None:
+    if take.status in OPEN:
+        return "reserved"
+    if take.task_id:
+        return "settled"
+    return None
+
+
+def _ledger_summary(state: State) -> dict:
     by_day = defaultdict(list)
     settled = defaultdict(list)
     reserved = []
     estimated = []
     for take in state.takes.values():
-        if take.status in OPEN:
+        status = cost_status(take)
+        if status == "reserved":
             reserved.append(take.cost)
-        elif take.task_id:
+        elif status == "settled":
             settled[take.kind].append(take.cost)
             if take.tokens is None:
                 estimated.append(take.cost)
             date = datetime.fromtimestamp(take.created_at or take.posted_at, timezone.utc).date()
             by_day[date].append(take.cost)
-    currency = state.config.currency
-    for day in sorted(by_day):
-        print(f"{day}  {total(by_day[day]):.4f} {currency}")
     paid = total(value for values in settled.values() for value in values)
     held = total(reserved)
-    print(f"Drafts: {total(settled['draft']):.4f} {currency}")
-    print(f"Finals: {total(settled['final']):.4f} {currency}")
-    print(f"Settled: {paid:.4f} {currency}")
-    if total(estimated):
-        print(f"Settled costs awaiting usage data: {total(estimated):.4f} {currency} estimated")
-    print(f"Reserved: {held:.4f} {currency}")
-    print(f"Remaining: {total([state.config.total]) - paid - held:.4f} {currency}")
+    return {
+        "currency": state.config.currency,
+        "total": total([state.config.total]),
+        "per_run_max": total([state.config.per_run_max]),
+        "drafts": total(settled["draft"]),
+        "finals": total(settled["final"]),
+        "settled": paid,
+        "estimated": total(estimated),
+        "reserved": held,
+        "remaining": total([state.config.total]) - paid - held,
+        "by_day": {day: total(by_day[day]) for day in sorted(by_day)},
+    }
 
 
-def due(state: State) -> None:
+def ledger_data(state: State) -> dict:
+    summary = _ledger_summary(state)
+    return {
+        "currency": summary["currency"],
+        "total": float(summary["total"]),
+        "per_run_max": float(summary["per_run_max"]),
+        "drafts": float(summary["drafts"]),
+        "finals": float(summary["finals"]),
+        "settled": float(summary["settled"]),
+        "estimated": float(summary["estimated"]),
+        "reserved": float(summary["reserved"]),
+        "remaining": float(summary["remaining"]),
+        "by_day": {str(day): float(amount) for day, amount in summary["by_day"].items()},
+    }
+
+
+def ledger(state: State) -> None:
+    summary = _ledger_summary(state)
+    currency = summary["currency"]
+    for day, amount in summary["by_day"].items():
+        print(f"{day}  {amount:.4f} {currency}")
+    print(f"Drafts: {summary['drafts']:.4f} {currency}")
+    print(f"Finals: {summary['finals']:.4f} {currency}")
+    print(f"Settled: {summary['settled']:.4f} {currency}")
+    if summary["estimated"]:
+        print(f"Settled costs awaiting usage data: {summary['estimated']:.4f} {currency} estimated")
+    print(f"Reserved: {summary['reserved']:.4f} {currency}")
+    print(f"Remaining: {summary['remaining']:.4f} {currency}")
+
+
+def _due_rows(state: State) -> list[tuple[float, Take, float, str]]:
     rows = []
     for shot in state.shots.values():
         selected = state.selected(shot.id)
@@ -166,17 +242,41 @@ def due(state: State) -> None:
             if (take.status == "succeeded" and take.expiry is not None
                     and (take is selected or take.verdict is None)
                     and not any(final.status == "succeeded" for final in state.finals_for(take))):
-                rows.append((take.expiry, take.id))
+                rows.append((take.expiry, take.id, take))
+    now_ts = events.now()
+    result = []
+    for expiry, _, take in sorted(rows, key=lambda row: (row[0], row[1])):
+        hours = (expiry - now_ts) / 3600
+        level = "expired" if hours <= 0 else next((f"≤{band}h" for band in (24, 48, 72) if hours <= band), "scheduled")
+        result.append((expiry, take, hours, level))
+    return result
+
+
+def due_data(state: State) -> dict:
+    return {
+        "takes": [
+            {
+                "take_id": take.id,
+                "shot": take.shot,
+                "verdict": take.verdict,
+                "expiry": iso_timestamp(expiry),
+                "hours_remaining": round(hours, 2),
+                "level": level,
+            }
+            for expiry, take, hours, level in _due_rows(state)
+        ]
+    }
+
+
+def due(state: State) -> None:
+    rows = _due_rows(state)
     if not rows:
         print("No selected or reviewable drafts with an expiry")
-    for expiry, tid in sorted(rows):
-        hours = (expiry - events.now()) / 3600
-        level = "expired" if hours <= 0 else next((f"≤{band}h" for band in (24, 48, 72) if hours <= band), "scheduled")
-        print(f"{tid}  {timestamp(expiry)}  {level}")
+    for expiry, take, _, level in rows:
+        print(f"{take.id}  {timestamp(expiry)}  {level}")
 
 
-def status(state: State, full: bool) -> None:
-    print("Shot  Status  Takes  Latest  Cost  Draft expiry")
+def _status_rows(state: State):
     for shot in state.shots.values():
         stage, reason = preflight.stages(state, shot)
         if stage in ("todo", "redo"):
@@ -189,8 +289,44 @@ def status(state: State, full: bool) -> None:
         takes = [take for take in state.takes.values() if take.shot == shot.id]
         last = takes[-1] if takes else None
         draft = state.selected(shot.id) or next((take for take in reversed(takes) if take.kind == "draft"), None)
+        yield shot, stage, reason, takes, last, draft, total(take.cost for take in takes)
+
+
+def status_data(state: State, full: bool) -> dict:
+    shots = []
+    for shot, stage, reason, takes, last, draft, cost in _status_rows(state):
+        entry = {
+            "id": shot.id,
+            "status": stage,
+            "reason": reason,
+            "take_count": len(takes),
+            "latest_take_id": last.id if last else None,
+            "cost": float(cost),
+            "currency": state.config.currency,
+            "draft_expiry": iso_timestamp(draft.expiry) if draft else None,
+        }
+        if full:
+            entry["takes"] = [
+                {
+                    "id": take.id,
+                    "kind": take.kind,
+                    "status": take.status,
+                    "verdict": take.verdict,
+                    "cost": take.cost,
+                    "orphan": take.orphan,
+                    "video": take.video,
+                }
+                for take in takes
+            ]
+        shots.append(entry)
+    return {"machine": state.machine, "shots": shots}
+
+
+def status(state: State, full: bool) -> None:
+    print("Shot  Status  Takes  Latest  Cost  Draft expiry")
+    for shot, stage, reason, takes, last, draft, cost in _status_rows(state):
         print(f"{shot.id}  {stage}  {len(takes)}  {last.id if last else '—'}  "
-              f"{total(take.cost for take in takes):.4f} {state.config.currency}  {timestamp(draft.expiry if draft else None)}")
+              f"{cost:.4f} {state.config.currency}  {timestamp(draft.expiry if draft else None)}")
         for take in takes:
             if take.orphan:
                 print(f"  blocked: orphan take {take.id}, run resume --assign/--release")

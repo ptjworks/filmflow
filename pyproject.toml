@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "filmflow"
-version = "0.1.0.dev0"
+version = "0.2.0.dev0"
 description = "Agent-first workflow for short AI films: plan with a skill, gate every paid step, drive image-to-video APIs from a budget-aware CLI."
 readme = "README.md"
 license = "MIT"
@@ -13,6 +13,7 @@ dependencies = ["PyYAML>=6", "numpy>=1.24", "Pillow>=10"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+post = ["scipy>=1.11", "opencv-python-headless>=4.9"]
 
 [project.scripts]
 filmflow = "filmflow.cli:main"
