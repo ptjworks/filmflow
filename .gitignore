@@ -1,0 +1,28 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.env
+*.env
+!.env.example
+.DS_Store
+# Generated media never goes into the repository
+*.mp4
+*.mov
+*.wav
+*.mp3
+*.m4a
+*.png
+*.jpg
+*.jpeg
+*.webp
+# Runtime state of a filmflow project
+.filmflow/
+
+# Agent worktrees and local tooling
+.claude/

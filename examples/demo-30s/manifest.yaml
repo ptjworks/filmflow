@@ -1,0 +1,30 @@
+version: 1
+defaults:
+  provider: fake
+  ratio: "16:9"
+  audio: false
+shots:
+  - id: SH010
+    title: Stillness in the mist
+    mode: first
+    first: keyframes/SH010.png
+    prompt: prompts/video/SH010.txt
+    gen_seconds: 11
+    edit_seconds: 10.0
+    checks: [faces]
+  - id: SH020
+    title: The prism wakes
+    mode: first
+    first: keyframes/SH020.png
+    prompt: prompts/video/SH020.txt
+    gen_seconds: 10
+    edit_seconds: 8.5
+    checks: []
+  - id: SH030
+    title: Warmth arrives
+    mode: first
+    first: keyframes/SH030.png
+    prompt: prompts/video/SH030.txt
+    gen_seconds: 12
+    edit_seconds: 10.0
+    checks: [faces]

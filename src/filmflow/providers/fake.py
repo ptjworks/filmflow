@@ -1,0 +1,106 @@
+from __future__ import annotations
+
+import json
+import time
+from fractions import Fraction
+from pathlib import Path
+from uuid import uuid4
+
+from PIL import Image
+
+from ..config import FilmflowError, fields, integer
+from ..media.probe import BT709_FRAMES, ENCODE_COLOR, ffmpeg
+from .base import Capabilities, Price, ProviderError, Request, Task
+
+CAPABILITIES = Capabilities(0.25, 30, ("480p", "1080p"), "480p", True, True, 0,
+                            "1080p", 14 * 24, False, False, 3)
+OUTCOMES = {"accept", "filter_image", "filter_text", "rate", "lost", "failed", "param", "auth_or_balance"}
+
+
+class Fake:
+    capabilities = CAPABILITIES
+    model = "fake"
+    poll_interval = 0.0
+
+    def __init__(self, options: dict, path: Path, name: str):
+        fields(options, "adapter script polls last_frame", "Fake provider")
+        self.path = path
+        self.scope = f"fake:{name}"
+        self.script = options.get("script", [])
+        if not isinstance(self.script, list) or any(not isinstance(x, str) or x not in OUTCOMES for x in self.script):
+            raise FilmflowError(f"Fake script must be a list of: {', '.join(sorted(OUTCOMES))}")
+        self.polls = integer(options.get("polls", 1), "Fake polls")
+        self.last_frame = options.get("last_frame", True)
+        if type(self.last_frame) is not bool:
+            raise FilmflowError("Fake last_frame must be a boolean")
+
+    def _read(self) -> dict:
+        return json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else {"posts": 0, "tasks": {}}
+
+    def _write(self, data: dict) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        part = self.path.with_suffix(".part")
+        part.write_text(json.dumps(data), encoding="utf-8")
+        part.replace(self.path)
+
+    def price(self, resolution: str) -> Price:
+        return Price(0, 0)
+
+    def submit(self, request: Request) -> str:
+        data = self._read()
+        index = data["posts"]
+        outcome = self.script[index] if index < len(self.script) else "accept"
+        data["posts"] += 1
+        task_id = uuid4().hex
+        if outcome in ("accept", "lost", "failed"):
+            data["tasks"][task_id] = {"status": "queued", "created_at": time.time(),
+                                     "duration": request.seconds, "resolution": request.resolution,
+                                     "ratio": request.ratio, "audio": request.audio, "polls": self.polls,
+                                     "mode": request.mode, "first_frame_hash": request.first_frame_hash,
+                                     "content_hash": request.content_hash,
+                                     "end": "failed" if outcome == "failed" else "succeeded",
+                                     "last_frame": self.last_frame}
+        self._write(data)
+        if outcome != "accept" and outcome != "failed":
+            category = "uncertain" if outcome == "lost" else outcome
+            raise ProviderError(category, f"Fake provider: {outcome}", 0 if category == "rate" else None)
+        return task_id
+
+    def _task(self, task_id: str, row: dict) -> Task:
+        ready = row["status"] == "succeeded"
+        return Task(task_id, row["status"], row["created_at"], self.model, row["duration"], row["resolution"],
+                    video=f"{task_id}:video" if ready else None,
+                    last_frame=f"{task_id}:image" if ready and row["last_frame"] else None,
+                    ratio=row["ratio"], audio=row["audio"], mode=row.get("mode"),
+                    first_frame_hash=row.get("first_frame_hash"), content_hash=row.get("content_hash"))
+
+    def poll(self, task_id: str) -> Task:
+        data = self._read()
+        row = data["tasks"].get(task_id)
+        if row is None:
+            raise ProviderError("param", "Fake task not found")
+        if row["status"] in ("queued", "running"):
+            row["status"] = "running" if row["polls"] else row["end"]
+            row["polls"] = max(0, row["polls"] - 1)
+            self._write(data)
+        return self._task(task_id, row)
+
+    def list_recent(self, since: float) -> list[Task]:
+        return [self._task(task_id, row) for task_id, row in self._read()["tasks"].items() if row["created_at"] >= since]
+
+    def download(self, locator: str, target: Path) -> None:
+        task, kind = locator.split(":")
+        row = self._read()["tasks"][task]
+        ratio = Fraction(row["ratio"].replace(":", "/"))
+        if ratio >= 1:
+            width, height = 160, max(2, round(80 / ratio) * 2)
+        else:
+            width, height = max(2, round(80 * ratio) * 2), 160
+        if kind == "image":
+            Image.new("RGB", (width, height), "#507898").save(target, format="PNG")
+            return
+        args = ["-f", "lavfi", "-i", f"color=c=0x507898:s={width}x{height}:r=24"]
+        if row["audio"]:
+            args += ["-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-c:a", "aac"]
+        ffmpeg(*args, "-t", str(row["duration"]), "-c:v", "libx264", "-threads", "1",
+               "-vf", BT709_FRAMES, "-pix_fmt", "yuv420p", *ENCODE_COLOR, "-f", "mp4", str(target))

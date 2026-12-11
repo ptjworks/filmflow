@@ -1,0 +1,24 @@
+project: demo-30s
+budget:
+  currency: CNY
+  # Example caps for experimenting. The fake provider is free.
+  total: 100
+  per_run_max: 30
+providers:
+  fake:
+    adapter: fake
+  # seedance:
+  #   adapter: ark_seedance
+  #   model: "<provider model ID>"
+  #   api_key_env: ARK_API_KEY
+  #   max_in_flight: 1
+  #   prices:
+  #     480p:
+  #       tokens_per_second: "<from the provider's price page>"
+  #       per_million_tokens: "<from the provider's price page>"
+  #     1080p:
+  #       tokens_per_second: "<from the provider's price page>"
+  #       per_million_tokens: "<from the provider's price page>"
+rules:
+  redo_limit: 2
+  banned_terms: {}

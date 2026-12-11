@@ -1,0 +1,4 @@
+interface:
+  display_name: "Create Storyboard"
+  short_description: "Plan a short AI film from brief to filmflow hand-off, with gated stages."
+  default_prompt: "Use $create-storyboard to turn my script into a filmflow plan: brief, bible, storyboard with shot hand-offs, image prompts, reviewed keyframes, an animatic, video prompts and the manifest."

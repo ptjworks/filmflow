@@ -1,0 +1,24 @@
+# Continuity
+
+Master continuity lock for `demo-30s` (*After the Glasshouse Rain*). Every image prompt, keyframe review, video prompt, and edit decision inherits these locks verbatim.
+
+| Dimension | Lock | Shots affected | How to check |
+| --- | --- | --- | --- |
+| Identity | Maren (`C001`), early 30s, soft oval face, natural dark brows, warm olive-fair natural skin, calm dark brown eyes, dark espresso-brown hair in a loose low bun with soft temple wisps | `SH010`, `SH030` | Compare `KF_SH010_first` and `KF_SH030_first` side-by-side against `C001_turnaround` in `keyframe_review.md` |
+| Wardrobe / hair | Plain slate-blue linen long-sleeve shirt (rolled once to mid-forearm) + plain muted ochre-yellow waxed canvas apron (no logos/text/tools) + dark trousers; identical loose low bun | `SH010`, `SH030` | Inspect collar, apron color value, strap placement, and bun silhouette on every character keyframe |
+| Place geography | Narrow arched dark-green iron glasshouse (`S001`): fern shelves on **screen-left**, damp slate flagstone aisle in center, weathered oak potting bench and rain-beaded east glass wall on **screen-right** | `SH010`, `SH020`, `SH030` | Confirm east glass wall and oak bench stay screen-right against `S001_establishing` |
+| 180-degree axis | Camera stays strictly on the south-west aisle side looking north-east. Maren stays on **screen-left** facing **screen-right**; bench, `P001`, and `P002` stay on **screen-right**. No axis crossing or reset | `SH010`, `SH020`, `SH030` | Verify Maren faces right in `SH010` and `SH030` and sunlight enters from upper-right in all three shots |
+| Eyelines | `SH010` tail: Maren looks **upward-right** toward `P001` catching the sunbeam. `SH020`: close view of `P001` receiving that gaze and guiding the beam down to `P002`. `SH030`: Maren looks **downward-right** toward `P002` in lower-right foreground | `SH010`, `SH020`, `SH030` | Trace gaze arrows across keyframes: up-right (`SH010` out) -> down-right light path (`SH020`) -> down-right gaze (`SH030`) |
+| Screen direction | Dominant light vector enters strictly from **upper-right -> lower-left/center-right**. In `SH020`, prism swings gently **left-to-right** and its refracted amber ribbon sweeps across `P002` rightward/upward into `SH030`'s right-side facial key light | `SH010`, `SH020`, `SH030` | Confirm right cheek is lit in `SH030` and sunlight enters from upper-right across all three shots |
+| Hand-off rule | Every cut passes a physical visual + audio baton: `HO_SH010_SH020` passes upward-right eyeline + amber sun glint + fern-edge breeze + J-cut glass chime; `HO_SH020_SH030` passes sweeping amber light ribbon + `P002` foreground anchor + L-cut chime into birdsong | `SH010 -> SH020`, `SH020 -> SH030` | Cross-check against `plan/03_storyboard/handoff_matrix.md` and `plan/03_storyboard/edit_boundaries.md` |
+| Hero objects | `P001` clear teardrop glass prism hangs on thin dark brass cord directly above oak bench; `P002` matte charcoal clay pot with tightly furled pale-white camellia bud rests stationary directly below `P001` | `SH010`, `SH020`, `SH030` | Check every frame and clip against `P001_master` and `P002_master` |
+| Light / weather / time | Dawn immediately after rain; rain-beaded glass and fine interior mist persist across all three shots while sky light shifts monotonically from cool overcast slate-blue (`SH010` start) to warm honey-amber sunrise (`SH020` turn, `SH030` full warmth) | All shots | Confirm rain droplets remain visible on east glass panes in `SH030` |
+| Palette / ratio / lens | `16:9` widescreen; 35mm analog cinema lens and color feel (clean, stable image — no generated film grain); muted botanical greens + slate-blue shadows + honey-amber sunrise highlights; shallow organic depth of field | All shots | Verify identical palette, ratio, and clean grain-free constraints across all prompts |
+
+## Axis and space notes
+
+- **Main axis:** Line running from Maren (`C001`, screen-left) across the narrow flagstone aisle to the oak potting bench (`P001` / `P002`) and east glass wall (screen-right).
+- **Allowed camera zone:** South-west quadrant of the aisle only (`SH010` wide-medium from further down the aisle; `SH020` tight macro insert beside the bench; `SH030` medium close-up pulling slowly back along the same south-west aisle line).
+- **Shots that reset the axis:** None. Keeping one side of the axis makes a 30-second film immediately legible on first viewing.
+- **Screen-direction lock:** Character on screen-left facing screen-right; prism swing and refracted light sweep left-to-right across `P002`; sunlight always enters from upper-right.
+- **Hand-off carriers available:** Eyeline vector, upper-right amber sunbeam, hanging prism glint, pale camellia bud prop anchor, soft foreground fern edge, and J-cut/L-cut ambience/SFX (rain drips -> glass chime -> morning birdsong).
